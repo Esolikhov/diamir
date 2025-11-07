@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "Alfa _S_AUTO_TEST",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}

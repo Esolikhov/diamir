@@ -1,0 +1,153 @@
+meta {
+  name: responce.json copy
+  type: http
+  seq: 3
+}
+
+post {
+  url: https://alfainsur-dev.aisware.ru/api/partner/alfabank/v1/policy
+  body: json
+  auth: basic
+}
+
+auth:basic {
+  username: alfabank_service
+  password: bd0a326e-5952-4248-b050-400e0db0a74b
+}
+
+body:json {
+  [
+    {
+      "AgentFio": "ТЕСТОВЫЙ ЭХРОМ ТЕСТОВИЧ 12.12.2000",
+      "Series": "АЛБ0125",
+      "PolicyNumber": "0000000084",
+      "ContractDate": "2025-10-20T00:00:00+03:00",
+      "StartDate": "2025-10-21",
+      "EndDate": "2026-10-20",
+      "Currency": "BYN",
+      "Option": "",
+      "InsuredSum": 1750000,
+      "Tariff": 2.0,
+      "Premium": 35000,
+      "Workplace": "",
+      "Client": {
+        "LastName": "ТЕСТИЧ",
+        "FirstName": "ЭХРОМ",
+        "MiddleName": "",
+        "BirthDate": "2020-01-01",
+        "DocumentType": "03",
+        "DocSeries": "HB",
+        "DocNumber": "3395250",
+        "DocIssuedAt": null,
+        "DocExpiresAt": null,
+        "DocIssuer": "ОВД БАРАНОВИЧСКОГО",
+        "DocIssuerCode": "103",
+        "Gender": "М",
+        "Citizenship": "112",
+        "PhoneHome": "",
+        "PhoneMobile": "+375292540917",
+        "Address": {
+          "Country": "BLR",
+          "State": "ЛЮБИШИНО",
+          "City": "МИНСКАЯ ОБЛАСТЬ",
+          "Street": "УЛИЦА САДОВАЯ",
+          "House": "5",
+          "Building": "",
+          "Apartment": "20",
+          "PostalCode": "223225"
+        }
+      },
+      "ProductName": "",
+      "Status": 1
+    }
+  ]
+  
+}
+
+script:post-response {
+  let RQ=(typeof req!=="undefined"&&req)||(typeof request!=="undefined"&&request)||null;
+  let RS=(typeof res!=="undefined"&&res)||(typeof response!=="undefined"&&response)||null;
+  
+  function asString(x){if(x==null)return "";if(typeof x==="string")return x;try{return JSON.stringify(x);}catch{return String(x)}}
+  function readBodyFromRequest(rq){if(!rq)return "";if(typeof rq.getBody==="function"){const b=rq.getBody();return asString(b)}if(rq.body&&typeof rq.body==="string")return rq.body;if(rq.body&&typeof rq.body.raw==="string")return rq.body.raw;if(rq.body&&rq.body.raw)return asString(rq.body.raw);if(rq.body&&rq.body.json)return asString(rq.body.json);return ""}
+  function readBodyFromResponse(rs){if(!rs)return null;let b=null;if(typeof rs.getBody==="function")b=rs.getBody();else if(typeof rs.body==="string")b=rs.body;return b}
+  
+  let item={};
+  try{let raw=readBodyFromRequest(RQ);const parsed=raw?JSON.parse(raw):{};item=Array.isArray(parsed)?(parsed[0]||{}):parsed}catch{item={}}
+  if(!item||Object.keys(item).length===0){try{let rb=readBodyFromResponse(RS);if(typeof rb==="string")rb=JSON.parse(rb);const echoed=rb&&rb.request&&rb.request.body?rb.request.body:rb&&rb.payload?rb.payload:null;if(echoed){const parsed=Array.isArray(echoed)?echoed[0]:echoed;item=parsed||{}}}catch{}}
+  
+  let resp={};
+  try{let body=readBodyFromResponse(RS);if(body&&typeof body==="string")body=JSON.parse(body);resp=body||{}}catch{resp={}}
+  
+  const status=RS&&typeof RS.getStatus==="function"?RS.getStatus():(RS&&RS.status?RS.status:0);
+  const arrItems=Array.isArray(resp.items)?resp.items:(Array.isArray(resp.result)?resp.result:[]);
+  const policyId=arrItems?.[0]?.policy_id??arrItems?.[0]?.id??null;
+  const msgId=resp.msg_id??resp.message_id??resp.id??null;
+  
+  function get(obj,path,d){if(!obj||!path)return d;return path.split(".").reduce((o,k)=>(o&&k in o?o[k]:undefined),obj)??d}
+  function toDate(s){if(s===null||s===undefined||s==="")return null;const d=new Date(s);return Number.isFinite(d.getTime())?d:null}
+  function num(x){const n=Number(x);return Number.isFinite(n)?n:NaN}
+  const re={isoDate:/^\d{4}-\d{2}-\d{2}$/,isoDateTime:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+\-]\d{2}:\d{2})$/,e164BY:/^\+375\d{9}$/,seriesALB:/^АЛБ\d{4}$/,digits:/^\d+$/};
+  function T(name,cond){test(name,()=>{expect(Boolean(cond)).to.equal(true)})}
+  
+  T("HTTP код допустим (200/201/202/207/400/422)",[200,201,202,207,400,422].includes(status))
+  T("Успех: policy_id или msg_id присутствует",!!(policyId||msgId))
+  
+  T("REQ AgentFio → string non-empty",typeof item.AgentFio==="string"&&item.AgentFio.trim().length>0)
+  T("REQ Series → string non-empty",typeof item.Series==="string"&&item.Series.trim().length>0)
+  T("REQ PolicyNumber → string non-empty",typeof item.PolicyNumber==="string"&&item.PolicyNumber.trim().length>0)
+  T("REQ ContractDate → ISO datetime",typeof item.ContractDate==="string"&&re.isoDateTime.test(item.ContractDate))
+  T("REQ StartDate → YYYY-MM-DD",typeof item.StartDate==="string"&&re.isoDate.test(item.StartDate))
+  T("REQ EndDate → YYYY-MM-DD",typeof item.EndDate==="string"&&re.isoDate.test(item.EndDate))
+  T("REQ Currency → BYN",item.Currency==="BYN")
+  T("REQ Option → string|empty|null",item.Option===null||typeof item.Option==="string")
+  T("REQ InsuredSum → number > 0",Number.isFinite(num(item.InsuredSum))&&num(item.InsuredSum)>0)
+  T("REQ Tariff → 0 < number <= 100",Number.isFinite(num(item.Tariff))&&num(item.Tariff)>0&&num(item.Tariff)<=100)
+  T("REQ Premium → number > 0",Number.isFinite(num(item.Premium))&&num(item.Premium)>0)
+  T("REQ Workplace → string|empty|null",item.Workplace===null||typeof item.Workplace==="string")
+  T("REQ ProductName → string|empty|null",item.ProductName===null||typeof item.ProductName==="string")
+  T("REQ Status → 0 or 1",item.Status===0||item.Status===1)
+  
+  const C=item.Client||{}
+  T("REQ Client.LastName → string non-empty",typeof C.LastName==="string"&&C.LastName.trim().length>0)
+  T("REQ Client.FirstName → string non-empty",typeof C.FirstName==="string"&&C.FirstName.trim().length>0)
+  T("REQ Client.MiddleName → string|empty|null",C.MiddleName===null||typeof C.MiddleName==="string")
+  T("REQ Client.BirthDate → YYYY-MM-DD",C.BirthDate===null||(typeof C.BirthDate==="string"&&re.isoDate.test(C.BirthDate)))
+  T("REQ Client.DocumentType → exact '03'",C.DocumentType==="03")
+  T("REQ Client.DocSeries → string non-empty",typeof C.DocSeries==="string"&&C.DocSeries.trim().length>0)
+  T("REQ Client.DocNumber → string non-empty",typeof C.DocNumber==="string"&&C.DocNumber.trim().length>0)
+  T("REQ Client.DocIssuedAt → YYYY-MM-DD or null",C.DocIssuedAt===null||(typeof C.DocIssuedAt==="string"&&re.isoDate.test(C.DocIssuedAt)))
+  T("REQ Client.DocExpiresAt → YYYY-MM-DD or null",C.DocExpiresAt===null||(typeof C.DocExpiresAt==="string"&&re.isoDate.test(C.DocExpiresAt)))
+  T("REQ Client.DocIssuer → string non-empty",typeof C.DocIssuer==="string"&&C.DocIssuer.trim().length>0)
+  T("REQ Client.DocIssuerCode → string non-empty",typeof C.DocIssuerCode==="string"&&C.DocIssuerCode.trim().length>0)
+  T("REQ Client.Gender → 'М' or 'Ж'",C.Gender==="М"||C.Gender==="Ж")
+  T("REQ Client.Citizenship → exact '112'",C.Citizenship==="112")
+  T("REQ Client.PhoneHome → string|empty|null",C.PhoneHome===null||typeof C.PhoneHome==="string")
+  T("REQ Client.PhoneMobile → E.164 (+375...)",typeof C.PhoneMobile==="string"&&re.e164BY.test(C.PhoneMobile))
+  
+  const A=C.Address||{}
+  T("REQ Client.Address.Country → exact 'BLR'",A.Country==="BLR")
+  T("REQ Client.Address.State → string|empty|null",A.State===null||typeof A.State==="string")
+  T("REQ Client.Address.City → string non-empty",typeof A.City==="string"&&A.City.trim().length>0)
+  T("REQ Client.Address.Street → string non-empty",typeof A.Street==="string"&&A.Street.trim().length>0)
+  T("REQ Client.Address.House → string non-empty",typeof A.House==="string"&&A.House.trim().length>0)
+  T("REQ Client.Address.Building → string|empty|null",A.Building===null||typeof A.Building==="string")
+  T("REQ Client.Address.Apartment → string|empty|null",A.Apartment===null||typeof A.Apartment==="string")
+  T("REQ Client.Address.PostalCode → string non-empty",typeof A.PostalCode==="string"&&A.PostalCode.trim().length>0)
+  
+  test("Правило: StartDate ≤ EndDate",()=>{const s=toDate(item.StartDate),e=toDate(item.EndDate);expect(Boolean(s&&e&&s.getTime()<=e.getTime())).to.equal(true)})
+  test("Правило: BYN для гражданина 112 (BLR)",()=>{if(C.Citizenship==="112")expect(item.Currency).to.equal("BYN");else expect(true).to.equal(true)})
+  test("Правило: Premium ≈ InsuredSum * Tariff/100",()=>{const IS=num(item.InsuredSum),Tt=num(item.Tariff),P=num(item.Premium);const exp=(IS*Tt)/100;expect(Math.abs(P-exp)<=0.01).to.equal(true)})
+  test("Правило: возраст ≥ 18 лет",()=>{if(!C.BirthDate)return expect(false).to.equal(true);const b=toDate(C.BirthDate);if(!b)return expect(false).to.equal(true);const age=(new Date()-b)/(365.25*24*3600*1000);expect(age>=18).to.equal(true)})
+  test("Правило: Series формат АЛБdddd",()=>{expect(typeof item.Series==="string"&&re.seriesALB.test(item.Series)).to.equal(true)})
+  test("Правило: PolicyNumber — только цифры",()=>{expect(typeof item.PolicyNumber==="string"&&re.digits.test(item.PolicyNumber)).to.equal(true)})
+  
+  const detail=Array.isArray(resp.detail)?resp.detail:[]
+  if(detail.length){T("Ошибка валидации (если есть): detail[].{loc|location|path,msg|message,type}",detail.every(d=>('loc'in d||'location'in d||'path'in d)&&('msg'in d||'message'in d)&&('type'in d)))}
+  
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
